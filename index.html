@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="description" content="Calm, offline-first daily routine, weekly study tracker, and 17-week MBA prep workspace.">
+<meta name="theme-color" content="#f7f7f5" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#191919" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="MBA Prep">
+<title>MBA Prep Planner</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<script>
+(function(){
+  try {
+    var t = localStorage.getItem('mbaPrep.theme');
+    if (t === 'light' || t === 'dark') {
+      document.documentElement.setAttribute('data-theme', t);
+    }
+  } catch (e) {}
+})();
+</script>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="app-shell">
+  <aside class="sidebar" aria-label="Workspace navigation">
+    <div class="brand">
+      <img src="icon-192.png" alt="" class="brand-icon" width="32" height="32">
+      <div class="brand-copy">
+        <span class="brand-title">MBA Prep Planner</span>
+        <span class="brand-sub" id="sidebar-sub"></span>
+      </div>
+    </div>
+
+    <div class="nav-group" role="navigation" aria-label="Views">
+      <span class="nav-label">Workspace</span>
+      <button type="button" class="side-link" data-tab="today" id="side-today">
+        <span class="icon" data-icon="today"></span>
+        <span>Today</span>
+      </button>
+      <button type="button" class="side-link" data-tab="week" id="side-week">
+        <span class="icon" data-icon="week"></span>
+        <span>Week</span>
+      </button>
+      <button type="button" class="side-link" data-tab="plan" id="side-plan">
+        <span class="icon" data-icon="plan"></span>
+        <span>17-Week Plan</span>
+      </button>
+      <button type="button" class="side-link" data-tab="settings" id="side-settings">
+        <span class="icon" data-icon="settings"></span>
+        <span>Settings</span>
+      </button>
+    </div>
+
+    <div class="sidebar-card" id="sidebar-stats" aria-live="polite"></div>
+
+    <div class="sidebar-foot">
+      <button type="button" class="ghost-btn" id="sidebar-today-btn">
+        <span class="icon" data-icon="compass"></span>
+        <span>Jump to today</span>
+      </button>
+      <button type="button" class="icon-btn" id="sidebar-theme-btn" aria-label="Switch theme" title="Switch theme"></button>
+    </div>
+  </aside>
+
+  <div class="shell-main">
+    <header class="topbar">
+      <div class="topbar-inner">
+        <div class="topbar-brand">
+          <img src="icon-192.png" alt="" class="topbar-icon" width="26" height="26">
+          <div class="topbar-text">
+            <span class="topbar-title">MBA Prep Planner</span>
+            <p class="topbar-sub" id="sub"></p>
+          </div>
+        </div>
+        <div class="topbar-actions">
+          <button type="button" class="icon-btn" id="topbar-today-btn" aria-label="Jump to today" title="Jump to today"></button>
+          <button type="button" class="icon-btn" id="topbar-theme-btn" aria-label="Switch theme" title="Switch theme"></button>
+        </div>
+      </div>
+    </header>
+
+    <main id="view" tabindex="-1"></main>
+  </div>
+</div>
+
+<nav class="bottom-nav" aria-label="Primary navigation">
+  <button type="button" class="dock-btn" data-tab="today" id="nav-today">
+    <span class="dock-pill"><span class="icon" data-icon="today"></span></span>
+    <span class="dock-label">Today</span>
+  </button>
+  <button type="button" class="dock-btn" data-tab="week" id="nav-week">
+    <span class="dock-pill"><span class="icon" data-icon="week"></span></span>
+    <span class="dock-label">Week</span>
+  </button>
+  <button type="button" class="dock-btn" data-tab="plan" id="nav-plan">
+    <span class="dock-pill"><span class="icon" data-icon="plan"></span></span>
+    <span class="dock-label">Plan</span>
+  </button>
+  <button type="button" class="dock-btn" data-tab="settings" id="nav-settings">
+    <span class="dock-pill"><span class="icon" data-icon="settings"></span></span>
+    <span class="dock-label">Settings</span>
+  </button>
+</nav>
+
+<div id="toast" class="toast" role="status" aria-live="polite" aria-atomic="true"></div>
+<script src="app.js"></script>
+</body>
+</html>
