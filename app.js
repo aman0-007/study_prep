@@ -256,11 +256,18 @@ function todayKey() {
   return iso(new Date(Date.now() - DAY_STARTS_AT * 3600000));
 }
 
+// Only today and yesterday can be changed
+function canEdit(s) {
+  const t = todayKey();
+  return s === t || s === add(t, -1);
+}
+
 function blocksFor(s) {
   return (S.days[s] && S.days[s].blocks) || S.schedule[kind(s)];
 }
 
 function setDone(s, x, value) {
+  if (!canEdit(s)) return;
   const d = edit(s);
   if (!d.blocks) d.blocks = structuredClone(S.schedule[kind(s)]);
   d.done[x.id] = value;
@@ -551,6 +558,7 @@ function today(v) {
   const codingH = hours(s, 'Coding');
   const ytH = hours(s, 'YouTube');
   const wk = weekNo(s);
+  const locked = !canEdit(s);
 
   // Page header
   const kicker = el('div', { className: 'page-kicker' },
@@ -558,7 +566,8 @@ function today(v) {
     wk >= 0 && wk < PLAN.length
       ? el('span', { className: 'pill pill-accent' }, `Week ${wk + 1} of ${PLAN.length}`)
       : null,
-    isToday ? el('span', { className: 'pill pill-success' }, 'Today') : null
+    isToday ? el('span', { className: 'pill pill-success' }, 'Today') : null,
+    locked ? el('span', { className: 'pill pill-neutral' }, 'View only') : null
   );
 
   const headActions = el('div', { className: 'week-controls' },
@@ -673,9 +682,10 @@ function today(v) {
         setDone(s, x, e.target.checked);
         render();
       }, `Mark ${x.type} (${x.from}–${x.to}) complete`);
+      chkInput.disabled = locked;
 
       const row = el('label', {
-        className: 'block-row' + (live ? ' is-live' : '') + (checked ? ' is-done' : ''),
+        className: 'block-row' + (live ? ' is-live' : '') + (checked ? ' is-done' : '') + (locked ? ' is-locked' : ''),
         role: 'listitem'
       },
         chkInput,
@@ -704,7 +714,7 @@ function today(v) {
 
   // Samsung Notes–style Daily Note Sheet
   const saveBadge = el('span', { className: 'save-badge', id: 'note-save-badge' },
-    (d.note || d.sleep) ? 'Saved locally' : 'Auto-saves as you type'
+    locked ? 'View only' : (d.note || d.sleep) ? 'Saved locally' : 'Auto-saves as you type'
   );
   if (d.note || d.sleep) saveBadge.classList.add('saved');
 
@@ -718,7 +728,9 @@ function today(v) {
     value: sleepVal,
     placeholder: '7.5',
     'aria-label': 'Hours slept last night',
+    disabled: locked,
     oninput: e => {
+      if (!canEdit(s)) return;
       const n = parseFloat(e.target.value);
       if (e.target.value === '' || (n >= 0 && n <= 14)) {
         edit(s).sleep = e.target.value;
@@ -727,6 +739,7 @@ function today(v) {
       }
     },
     onchange: e => {
+      if (!canEdit(s)) return;
       const n = parseFloat(e.target.value);
       e.target.value = Number.isFinite(n) ? String(Math.max(0, Math.min(14, n))) : '';
       edit(s).sleep = e.target.value;
@@ -736,6 +749,7 @@ function today(v) {
   });
 
   const stepSleep = delta => {
+    if (!canEdit(s)) return;
     const curr = parseFloat(sleepInput.value);
     const next = Math.max(0, Math.min(14, (Number.isFinite(curr) ? curr : 7.5) + delta));
     sleepInput.value = String(next);
@@ -751,9 +765,11 @@ function today(v) {
     className: 'note-textarea',
     rows: 5,
     value: d.note || '',
-    placeholder: 'Write key takeaways, mock mistakes, weak topics, or tomorrow’s focus…',
+    placeholder: locked ? 'No notes for this day.' : 'Write key takeaways, mock mistakes, weak topics, or tomorrow’s focus…',
     'aria-label': 'Notes and mistakes',
+    readOnly: locked,
     oninput: e => {
+      if (!canEdit(s)) return;
       const val = e.target.value;
       edit(s).note = val;
       wordCount.textContent = countWordsLabel(val);
@@ -786,6 +802,7 @@ function today(v) {
             type: 'button',
             textContent: '−',
             'aria-label': 'Decrease sleep by half an hour',
+            disabled: locked,
             onclick: () => stepSleep(-0.5)
           }),
           sleepInput,
@@ -793,6 +810,7 @@ function today(v) {
             type: 'button',
             textContent: '+',
             'aria-label': 'Increase sleep by half an hour',
+            disabled: locked,
             onclick: () => stepSleep(0.5)
           })
         )

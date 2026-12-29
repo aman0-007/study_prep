@@ -1,4 +1,4 @@
-const CACHE = 'mba-prep-v9';
+const CACHE = 'mba-prep-v10';
 const FILES = [
   './',
   'index.html',

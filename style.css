@@ -1916,3 +1916,9 @@ body { font-size: 16px; }
 .bottom-nav.is-hidden:focus-within { transform: none; }
 .dock-btn { border-radius: 999px; }
 .dock-btn.on { background: var(--accent-soft); }
+
+/* days that can only be viewed */
+.block-row.is-locked { cursor: default; }
+.block-row.is-locked:active { transform: none; }
+.block-row.is-locked:hover .check-box { border-color: var(--line-strong); }
+.block-row.is-locked .check-box, .number-stepper button:disabled { opacity: 0.4; cursor: default; }
