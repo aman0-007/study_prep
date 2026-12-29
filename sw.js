@@ -1,4 +1,4 @@
-const CACHE = 'mba-prep-v3';
+const CACHE = 'mba-prep-v4';
 const FILES = [
   './',
   'index.html',
@@ -50,10 +50,16 @@ self.addEventListener('fetch', e => {
       }
 
       // Network-first for app shell (HTML/CSS/JS/manifest) so updates appear immediately
-      try {
-        const r = await fetch(e.request);
-        if (r.ok) c.put(e.request, r.clone());
+      const net = fetch(e.request).then(async r => {
+        if (r.ok) await c.put(e.request, r.clone());
         return r;
+      });
+      e.waitUntil(net.catch(() => {}));
+      try {
+        // on a very slow network, fall back to the saved copy after 3 seconds
+        const saved = await c.match(e.request);
+        if (!saved) return await net;
+        return await Promise.race([net, new Promise(done => setTimeout(() => done(saved), 3000))]);
       } catch (err) {
         const hit = await c.match(e.request);
         if (hit) return hit;

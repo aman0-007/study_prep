@@ -108,9 +108,66 @@ const ICONS = {
   download: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>',
   upload: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/></svg>',
   rotate: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>',
-  compass: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5 5-2z"/></svg>',
   bed: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 17v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5M2 17h20M2 19v-2M22 19v-2M6 10V8a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v2"/></svg>'
 };
+
+Object.keys(DEFAULTS).forEach(k => DEFAULTS[k].forEach((x, i) => { x.id = `${k}-${i}`; }));
+
+const DAY_STARTS_AT = 4; // a day runs 04:00 to 04:00, so late-night blocks stay on the right date
+const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
+const isTime = v => typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
+const isDate = v => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v));
+const isBlock = x => isObj(x) && isTime(x.from) && isTime(x.to) && typeof x.type === 'string' && typeof x.text === 'string';
+const isBlockList = v => Array.isArray(v) && v.every(isBlock);
+const isDayEntry = d => isObj(d) && (d.done === undefined || isObj(d.done)) &&
+  (d.note === undefined || typeof d.note === 'string') && (d.blocks === undefined || isBlockList(d.blocks));
+
+function isValidBackup(d) {
+  return isObj(d) && isObj(d.schedule) && Object.keys(DEFAULTS).every(k => isBlockList(d.schedule[k])) &&
+    isObj(d.days) && Object.entries(d.days).every(([k, v]) => isDate(k) && isDayEntry(v)) &&
+    (d.plan === undefined || isObj(d.plan)) && (d.start === undefined || isDate(d.start)) &&
+    (d.target === undefined || Number.isFinite(d.target));
+}
+
+function withIds(list) {
+  const seen = new Set();
+  list.forEach(x => {
+    if (!x.id || seen.has(x.id)) x.id = newId();
+    seen.add(x.id);
+  });
+  return list;
+}
+
+// Upgrades older data (ticks keyed by "start|type") and drops anything unreadable.
+function migrate(raw) {
+  const data = fresh();
+  if (isDate(raw.start)) data.start = raw.start;
+  if (Number.isFinite(raw.target)) data.target = raw.target;
+  if (isObj(raw.plan)) data.plan = raw.plan;
+  for (const k of Object.keys(DEFAULTS)) {
+    const list = raw.schedule && raw.schedule[k];
+    if (Array.isArray(list)) data.schedule[k] = withIds(list.filter(isBlock));
+  }
+  for (const [s, entry] of Object.entries(isObj(raw.days) ? raw.days : {})) {
+    if (!isDate(s) || !isObj(entry)) continue;
+    const d = { ...entry, done: isObj(entry.done) ? { ...entry.done } : {} };
+    if (typeof d.note !== 'string') delete d.note;
+    if (isBlockList(d.blocks)) {
+      withIds(d.blocks);
+    } else {
+      delete d.blocks;
+      if (Object.values(d.done).some(Boolean)) {
+        d.blocks = structuredClone(data.schedule[kind(s)]);
+        const done = {};
+        d.blocks.forEach(x => { if (d.done[x.id] || d.done[x.from + '|' + x.type]) done[x.id] = true; });
+        d.done = done;
+      }
+    }
+    data.days[s] = d;
+  }
+  return data;
+}
 
 const fresh = () => ({
   start: '2027-01-04',
@@ -122,24 +179,24 @@ const fresh = () => ({
 
 let S = load();
 let tab = 'today';
-let picked = iso(new Date());
+let picked = todayKey();
+let lastToday = picked;
 let editing = 'weekday';
 let openBlockIndex = null;
 let todayFilter = 'all';
 let toastTimer = null;
-let noteSaveTimer = null;
 
 function load() {
+  let text = null;
   try {
-    const raw = JSON.parse(localStorage.getItem(KEY));
-    if (!raw || typeof raw !== 'object') return fresh();
-    const base = fresh();
-    return Object.assign(base, raw, {
-      schedule: Object.assign(structuredClone(DEFAULTS), raw.schedule || {}),
-      days: raw.days || {},
-      plan: raw.plan || {}
-    });
+    text = localStorage.getItem(KEY);
+    const raw = JSON.parse(text);
+    if (!isObj(raw)) return fresh();
+    // keep a copy of unreadable data before repairing it
+    if (!isValidBackup(raw)) localStorage.setItem(KEY + '.damaged', text);
+    return migrate(raw);
   } catch (e) {
+    try { if (text) localStorage.setItem(KEY + '.damaged', text); } catch (err) {}
     return fresh();
   }
 }
@@ -150,6 +207,30 @@ function save() {
   } catch (e) {
     alert('Could not save on this device. Export a backup from Settings.');
   }
+}
+
+// A routine edit applies to today and later. Earlier days keep the blocks they were logged with.
+function saveRoutine() {
+  const t = todayKey();
+  for (const [s, d] of Object.entries(S.days)) {
+    if (s >= t && d.blocks) d.blocks = structuredClone(S.schedule[kind(s)]);
+  }
+  save();
+}
+
+function todayKey() {
+  return iso(new Date(Date.now() - DAY_STARTS_AT * 3600000));
+}
+
+function blocksFor(s) {
+  return (S.days[s] && S.days[s].blocks) || S.schedule[kind(s)];
+}
+
+function setDone(s, x, value) {
+  const d = edit(s);
+  if (!d.blocks) d.blocks = structuredClone(S.schedule[kind(s)]);
+  d.done[x.id] = value;
+  save();
 }
 
 function getThemePref() {
@@ -192,9 +273,10 @@ function updateThemeChrome() {
     btn.setAttribute('aria-label', label);
     btn.setAttribute('title', label);
   }
-  const color = dark ? '#191919' : '#f6f6f3';
+  const pref = getThemePref();
   document.querySelectorAll('meta[name="theme-color"]').forEach(m => {
-    if (!m.hasAttribute('media')) m.content = color;
+    const metaDark = pref === 'system' ? (m.getAttribute('media') || '').includes('dark') : dark;
+    m.content = metaDark ? '#191919' : '#f7f7f5';
   });
 }
 
@@ -231,7 +313,6 @@ const mins = t => {
   return h * 60 + m;
 };
 const length = x => ((mins(x.to) - mins(x.from) + 1440) % 1440) / 60;
-const bid = x => x.from + '|' + x.type;
 const day = s => S.days[s] || { done: {} };
 function edit(s) {
   if (!S.days[s]) S.days[s] = { done: {} };
@@ -239,13 +320,12 @@ function edit(s) {
   return S.days[s];
 }
 function hours(s, type) {
-  return S.schedule[kind(s)]
-    .filter(x => x.type === type && day(s).done[bid(x)])
+  return blocksFor(s)
+    .filter(x => x.type === type && day(s).done[x.id])
     .reduce((n, x) => n + length(x), 0);
 }
 function formatHrs(h) {
-  const rounded = Math.round(h * 100) / 100;
-  return Number.isInteger(rounded) ? `${rounded}h` : `${rounded.toFixed(1).replace(/\.0$/, '')}h`;
+  return `${Math.round(h * 100) / 100}h`;
 }
 function formatDur(h) {
   const totalMin = Math.round(h * 60);
@@ -336,17 +416,15 @@ function hydrateStaticIcons() {
     node.innerHTML = ICONS[name] || '';
     node.setAttribute('aria-hidden', 'true');
   });
-  const topToday = document.getElementById('topbar-today-btn');
-  if (topToday) topToday.replaceChildren(iconSpan('compass'));
   updateThemeChrome();
 }
 
 function updateSidebarStats() {
   const box = document.getElementById('sidebar-stats');
   if (!box) return;
-  const todayIso = iso(new Date());
-  const list = S.schedule[kind(todayIso)];
-  const doneCount = list.filter(x => day(todayIso).done[bid(x)]).length;
+  const todayIso = todayKey();
+  const list = blocksFor(todayIso);
+  const doneCount = list.filter(x => day(todayIso).done[x.id]).length;
   const w = weekNo(todayIso);
   const first = add(S.start, w * 7);
   const wkDays = [...Array(7)].map((_, i) => add(first, i));
@@ -376,25 +454,18 @@ function weekSubtext(w) {
   return '17-week plan complete';
 }
 
-function jumpToToday() {
-  picked = iso(new Date());
-  if (tab === 'settings' || tab === 'plan') tab = 'today';
-  render();
-  window.scrollTo({ top: 0, behavior: 'smooth' });
-}
-
 // TODAY VIEW
 function today(v) {
   const s = picked;
-  const todayIso = iso(new Date());
+  const todayIso = todayKey();
   const isToday = s === todayIso;
   const d = day(s);
   const now = new Date();
   const nowMins = now.getHours() * 60 + now.getMinutes();
   const wd = date(s).getDay();
   const scheduleKind = kind(s);
-  const list = S.schedule[scheduleKind];
-  const doneCount = list.filter(x => d.done[bid(x)]).length;
+  const list = blocksFor(s);
+  const doneCount = list.filter(x => d.done[x.id]).length;
   const pct = list.length ? Math.round((doneCount / list.length) * 100) : 0;
   const studyH = hours(s, 'Study');
   const codingH = hours(s, 'Coding');
@@ -461,7 +532,9 @@ function today(v) {
       ),
       wk >= 0 && wk < PLAN.length
         ? el('p', { className: 'page-desc' }, `Focus this week: ${PLAN[wk]}`)
-        : el('p', { className: 'page-desc' }, `Plan starts ${formatLongDate(S.start)}, ${date(S.start).getFullYear()}.`)
+        : el('p', { className: 'page-desc' }, wk < 0
+          ? `Plan starts ${formatLongDate(S.start)}, ${date(S.start).getFullYear()}.`
+          : '17-week plan complete.')
     )
   );
 
@@ -520,7 +593,7 @@ function today(v) {
 
   // Checklist sheet
   const filtered = list.filter(x => {
-    const done = !!d.done[bid(x)];
+    const done = !!d.done[x.id];
     if (todayFilter === 'todo') return !done;
     if (todayFilter === 'done') return done;
     return true;
@@ -547,13 +620,12 @@ function today(v) {
           ? (nowMins >= a ? (1440 - nowMins + z) : (z - nowMins))
           : (z - nowMins);
       }
-      const checked = !!d.done[bid(x)];
+      const checked = !!d.done[x.id];
       const text = resolveText(x, wd);
       const cc = catClass(x.type);
 
       const [chkInput, chkBox] = makeCheckbox(checked, e => {
-        edit(s).done[bid(x)] = e.target.checked;
-        save();
+        setDone(s, x, e.target.checked);
         render();
       }, `Mark ${x.type} (${x.from}–${x.to}) complete`);
 
@@ -602,10 +674,16 @@ function today(v) {
     placeholder: '7.5',
     'aria-label': 'Hours slept last night',
     oninput: e => {
-      edit(s).sleep = e.target.value;
-      markNoteSaving();
+      const n = parseFloat(e.target.value);
+      if (e.target.value === '' || (n >= 0 && n <= 14)) {
+        edit(s).sleep = e.target.value;
+        save();
+        markNoteSaved();
+      }
     },
     onchange: e => {
+      const n = parseFloat(e.target.value);
+      e.target.value = Number.isFinite(n) ? String(Math.max(0, Math.min(14, n))) : '';
       edit(s).sleep = e.target.value;
       save();
       markNoteSaved();
@@ -634,24 +712,11 @@ function today(v) {
       const val = e.target.value;
       edit(s).note = val;
       wordCount.textContent = countWordsLabel(val);
-      markNoteSaving();
-      clearTimeout(noteSaveTimer);
-      noteSaveTimer = setTimeout(() => {
-        save();
-        markNoteSaved();
-      }, 320);
-    },
-    onchange: () => {
-      clearTimeout(noteSaveTimer);
       save();
       markNoteSaved();
     }
   });
 
-  const markNoteSaving = () => {
-    saveBadge.textContent = 'Saving…';
-    saveBadge.classList.remove('saved');
-  };
   const markNoteSaved = () => {
     saveBadge.textContent = 'Saved';
     saveBadge.classList.add('saved');
@@ -706,11 +771,11 @@ function countWordsLabel(text) {
 // WEEK VIEW
 function week(v) {
   const w = weekNo(picked);
-  const currentW = weekNo(iso(new Date()));
+  const currentW = weekNo(todayKey());
   const first = add(S.start, w * 7);
   const last = add(first, 6);
   const days = [...Array(7)].map((_, i) => add(first, i));
-  const todayIso = iso(new Date());
+  const todayIso = todayKey();
 
   const sum = type => days.reduce((n, s) => n + hours(s, type), 0);
   const studyTotal = sum('Study');
@@ -833,8 +898,8 @@ function week(v) {
 
   const dayList = el('section', { className: 'sheet' },
     ...days.map(s => {
-      const list = S.schedule[kind(s)];
-      const doneCount = list.filter(x => day(s).done[bid(x)]).length;
+      const list = blocksFor(s);
+      const doneCount = list.filter(x => day(s).done[x.id]).length;
       const pctDay = list.length ? Math.round((doneCount / list.length) * 100) : 0;
       const dSleep = day(s).sleep;
       const hasNote = !!(day(s).note && day(s).note.trim());
@@ -879,7 +944,7 @@ function week(v) {
 function plan(v) {
   const done = PLAN.filter((_, i) => S.plan[i]).length;
   const pct = Math.round((done / PLAN.length) * 100);
-  const currentW = weekNo(iso(new Date()));
+  const currentW = weekNo(todayKey());
 
   v.append(
     el('div', { className: 'page-head' },
@@ -896,7 +961,7 @@ function plan(v) {
               type: 'button',
               className: 'btn btn-sm btn-subtle',
               textContent: 'Open current week',
-              onclick: () => { picked = iso(new Date()); tab = 'week'; render(); window.scrollTo(0, 0); }
+              onclick: () => { picked = todayKey(); tab = 'week'; render(); window.scrollTo(0, 0); }
             })
           : null
       ),
@@ -1073,10 +1138,16 @@ function settings(v) {
     }))
   );
 
+  const summaryNode = el('span', { className: 'routine-summary' }, `${list.length} blocks · ${formatHrs(scheduledStudy)} study`);
+  const refreshSummary = () => {
+    const h = list.filter(x => x.type === 'Study').reduce((n, x) => n + length(x), 0);
+    summaryNode.textContent = `${list.length} blocks · ${formatHrs(h)} study`;
+  };
+
   const routineSheet = el('section', { className: 'sheet' },
     el('div', { className: 'routine-toolbar' },
       routineSeg,
-      el('span', { className: 'routine-summary' }, `${list.length} blocks · ${formatHrs(scheduledStudy)} study`)
+      summaryNode
     )
   );
 
@@ -1116,7 +1187,7 @@ function settings(v) {
             [list[i - 1], list[i]] = [list[i], list[i - 1]];
             if (openBlockIndex === i) openBlockIndex = i - 1;
             else if (openBlockIndex === i - 1) openBlockIndex = i;
-            save();
+            saveRoutine();
             render();
           }
         }, iconSpan('chevronUp')),
@@ -1131,7 +1202,7 @@ function settings(v) {
             [list[i + 1], list[i]] = [list[i], list[i + 1]];
             if (openBlockIndex === i) openBlockIndex = i + 1;
             else if (openBlockIndex === i + 1) openBlockIndex = i;
-            save();
+            saveRoutine();
             render();
           }
         }, iconSpan('chevronDown')),
@@ -1160,7 +1231,8 @@ function settings(v) {
             x.from = e.target.value;
             timeNode.textContent = `${x.from} – ${x.to}`;
             durNode.textContent = formatDur(length(x));
-            save();
+            saveRoutine();
+            refreshSummary();
           }
         }
       });
@@ -1173,7 +1245,8 @@ function settings(v) {
             x.to = e.target.value;
             timeNode.textContent = `${x.from} – ${x.to}`;
             durNode.textContent = formatDur(length(x));
-            save();
+            saveRoutine();
+            refreshSummary();
           }
         }
       });
@@ -1183,7 +1256,8 @@ function settings(v) {
           x.type = e.target.value;
           tagNode.className = `pill cat-pill ${catClass(x.type)}`;
           tagNode.replaceChildren(el('span', { className: 'tag-dot' }), x.type);
-          save();
+          saveRoutine();
+          refreshSummary();
         }
       }, ...ALL_TYPES.map(k => el('option', { value: k, textContent: k, selected: k === x.type })));
 
@@ -1194,7 +1268,7 @@ function settings(v) {
         oninput: e => {
           x.text = e.target.value;
           taskNode.textContent = x.text;
-          save();
+          saveRoutine();
         }
       });
 
@@ -1214,7 +1288,7 @@ function settings(v) {
                 if (confirm('Delete this block from the routine?')) {
                   list.splice(i, 1);
                   openBlockIndex = null;
-                  save();
+                  saveRoutine();
                   render();
                   showToast('Block deleted');
                 }
@@ -1240,9 +1314,9 @@ function settings(v) {
         type: 'button',
         className: 'btn btn-sm btn-primary',
         onclick: () => {
-          list.push(b('12:00', '13:00', 'Personal', 'New task'));
+          list.push({ ...b('12:00', '13:00', 'Personal', 'New task'), id: newId() });
           openBlockIndex = list.length - 1;
-          save();
+          saveRoutine();
           render();
           showToast('Block added');
         }
@@ -1254,7 +1328,7 @@ function settings(v) {
           if (confirm(`Reset the ${editing} routine back to its default blocks?`)) {
             S.schedule[editing] = structuredClone(DEFAULTS[editing]);
             openBlockIndex = null;
-            save();
+            saveRoutine();
             render();
             showToast(`${capitalize(editing)} routine reset`);
           }
@@ -1277,14 +1351,14 @@ function settings(v) {
       if (!f) return;
       try {
         const data = JSON.parse(await f.text());
-        if (!data.days || !data.schedule || !Object.keys(DEFAULTS).every(k => Array.isArray(data.schedule[k]))) {
+        if (!isValidBackup(data)) {
           throw new Error('Invalid');
         }
         if (!confirm('Replace current data with this backup?')) {
           e.target.value = '';
           return;
         }
-        S = Object.assign(fresh(), data);
+        S = migrate(data);
         save();
         render();
         showToast('Backup restored');
@@ -1311,9 +1385,11 @@ function settings(v) {
               const blob = new Blob([JSON.stringify(S, null, 2)], { type: 'application/json' });
               const url = URL.createObjectURL(blob);
               const a = el('a', { href: url, download: 'mba-prep-backup.json' });
+              document.body.append(a);
               a.click();
-              URL.revokeObjectURL(url);
-              showToast('Backup exported');
+              a.remove();
+              setTimeout(() => URL.revokeObjectURL(url), 30000);
+              showToast('Backup download started');
             }
           }, iconSpan('download'), 'Export'),
           el('label', { className: 'btn btn-sm file-btn' },
@@ -1328,7 +1404,7 @@ function settings(v) {
 }
 
 function updateHeader() {
-  const w = weekNo(iso(new Date()));
+  const w = weekNo(todayKey());
   const subText = weekSubtext(w);
   const subEl = document.getElementById('sub');
   const sideSubEl = document.getElementById('sidebar-sub');
@@ -1361,18 +1437,13 @@ hydrateStaticIcons();
 document.querySelectorAll('[data-tab]').forEach(btn => {
   btn.addEventListener('click', () => {
     if (tab === btn.dataset.tab && btn.dataset.tab === 'today') {
-      picked = iso(new Date());
+      picked = todayKey();
     }
     tab = btn.dataset.tab;
     render();
     window.scrollTo({ top: 0, behavior: 'auto' });
   });
 });
-
-for (const id of ['sidebar-today-btn', 'topbar-today-btn']) {
-  const btn = document.getElementById(id);
-  if (btn) btn.addEventListener('click', jumpToToday);
-}
 
 for (const id of ['sidebar-theme-btn', 'topbar-theme-btn']) {
   const btn = document.getElementById(id);
@@ -1392,13 +1463,23 @@ if (window.matchMedia) {
   });
 }
 
-// Refresh live NOW indicator each minute when user isn't typing
-setInterval(() => {
-  if (document.hidden || tab !== 'today') return;
+// Move to the new day, and keep the live NOW marker fresh, unless the user is typing
+function refresh() {
+  if (document.hidden) return;
   const active = document.activeElement;
-  if (active && (active.tagName === 'TEXTAREA' || active.tagName === 'INPUT')) return;
-  if (picked === iso(new Date())) render();
-}, 60000);
+  if (active && (active.tagName === 'TEXTAREA' || (active.tagName === 'INPUT' && active.type !== 'checkbox'))) return;
+  const now = todayKey();
+  const newDay = now !== lastToday;
+  if (newDay) {
+    if (picked === lastToday) picked = now;
+    lastToday = now;
+  }
+  if (tab === 'settings') return;
+  if (newDay || (tab === 'today' && picked === now)) render();
+}
+setInterval(refresh, 60000);
+document.addEventListener('visibilitychange', refresh);
+window.addEventListener('pageshow', refresh);
 
 render();
 
