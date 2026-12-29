@@ -561,46 +561,13 @@ function today(v) {
     isToday ? el('span', { className: 'pill pill-success' }, 'Today') : null
   );
 
-  const dateInput = el('input', {
-    type: 'date',
-    id: 'day-picker',
-    className: 'date-input',
-    value: s,
-    'aria-label': 'Select day',
-    onchange: e => {
-      if (e.target.value) {
-        picked = e.target.value;
-        render();
-      }
-    }
-  });
-
-  const stepper = el('div', { className: 'date-stepper' },
-    el('button', {
-      type: 'button',
-      className: 'icon-btn',
-      title: 'Previous day',
-      'aria-label': 'Previous day',
-      onclick: () => { picked = add(s, -1); render(); }
-    }, iconSpan('chevronLeft')),
-    dateInput,
-    el('button', {
-      type: 'button',
-      className: 'icon-btn',
-      title: 'Next day',
-      'aria-label': 'Next day',
-      onclick: () => { picked = add(s, 1); render(); }
-    }, iconSpan('chevronRight'))
-  );
-
   const headActions = el('div', { className: 'week-controls' },
     !isToday ? el('button', {
       type: 'button',
       className: 'btn btn-sm btn-subtle',
       textContent: 'Today',
       onclick: () => { picked = todayIso; render(); }
-    }) : null,
-    stepper
+    }) : null
   );
 
   v.append(
@@ -609,12 +576,7 @@ function today(v) {
       el('div', { className: 'page-title-row' },
         el('h1', { className: 'page-title' }, formatLongDate(s)),
         headActions
-      ),
-      wk >= 0 && wk < PLAN.length
-        ? el('p', { className: 'page-desc' }, `Focus this week: ${PLAN[wk]}`)
-        : el('p', { className: 'page-desc' }, wk < 0
-          ? `Plan starts ${formatLongDate(S.start)}, ${date(S.start).getFullYear()}.`
-          : '17-week plan complete.')
+      )
     )
   );
 

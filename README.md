@@ -3,11 +3,11 @@
 An offline-first Progressive Web App for daily study routines, weekly tracking, and a 17-week MBA prep roadmap, designed with a calm Notion / Samsung Notes–inspired interface.
 
 ## Features
-- **Today**: Date stepper, progress summary, **All / Left / Done** filters, category pills, live `NOW` highlight with remaining time, and a ruled **Notes & Mistake Log** sheet with sleep stepper and auto-save.
+- **Today**: Now card, progress summary, **All / Left / Done** filters, category pills, live `NOW` highlight with remaining time, and a ruled **Notes & Mistake Log** sheet with sleep stepper and auto-save.
 - **Week**: Weekly study target progress, stacked daily Study/Coding mini bar chart, and day-by-day breakdown.
 - **17-Week Plan**: Phased roadmap with completion tracking and quick links to jump to any week.
 - **Settings**: **System / Light / Dark** appearance, editable start date & weekly study target, collapsible **Weekday / Saturday / Sunday** routine editor with reordering and reset-to-defaults, plus JSON backup export/import.
-- **Offline-first**: Network-first service worker (`mba-prep-v8`) for app shell updates with cached offline fallback.
+- **Offline-first**: Network-first service worker (`mba-prep-v9`) for app shell updates with cached offline fallback.
 
 ## Run locally
 `python3 -m http.server 8000`, then open `http://localhost:8000`.
