@@ -1903,3 +1903,16 @@ body { font-size: 16px; }
 @media (max-width: 879px) {
   main#view { padding-top: calc(16px + env(safe-area-inset-top)); }
 }
+
+/* floating bottom bar that slides away while you read */
+.bottom-nav {
+  left: 16px; right: 16px; bottom: calc(12px + env(safe-area-inset-bottom));
+  max-width: 440px; margin: 0 auto; padding: 6px;
+  border: 0.5px solid var(--line); border-radius: 999px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.16);
+  transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.bottom-nav.is-hidden { transform: translateY(calc(100% + 24px + env(safe-area-inset-bottom))); }
+.bottom-nav.is-hidden:focus-within { transform: none; }
+.dock-btn { border-radius: 999px; }
+.dock-btn.on { background: var(--accent-soft); }

@@ -1547,6 +1547,18 @@ if (window.matchMedia) {
   });
 }
 
+// Hide the bottom bar when scrolling down the page, bring it back when scrolling up
+const bottomNav = document.querySelector('.bottom-nav');
+let lastScroll = 0;
+window.addEventListener('scroll', () => {
+  const max = document.documentElement.scrollHeight - window.innerHeight;
+  const y = Math.max(0, Math.min(window.scrollY, max)); // ignore iOS bounce
+  if (y < 40) bottomNav.classList.remove('is-hidden');
+  else if (Math.abs(y - lastScroll) < 8) return;
+  else bottomNav.classList.toggle('is-hidden', y > lastScroll);
+  lastScroll = y;
+}, { passive: true });
+
 // Move to the new day, and keep the live NOW marker fresh, unless the user is typing
 function refresh() {
   if (document.hidden) return;
