@@ -1898,3 +1898,8 @@ body { font-size: 16px; }
 @media (prefers-reduced-motion: reduce) {
   ::view-transition-old(root), ::view-transition-new(root), .check-input:checked + .check-box { animation: none !important; }
 }
+
+/* no top bar on phones: keep content clear of the status bar */
+@media (max-width: 879px) {
+  main#view { padding-top: calc(16px + env(safe-area-inset-top)); }
+}
