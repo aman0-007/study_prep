@@ -7,7 +7,7 @@ An offline-first Progressive Web App for daily study routines, weekly tracking, 
 - **Week**: Weekly study target progress, stacked daily Study/Coding mini bar chart, and day-by-day breakdown.
 - **17-Week Plan**: Phased roadmap with completion tracking and quick links to jump to any week.
 - **Settings**: **System / Light / Dark** appearance, editable start date & weekly study target, collapsible **Weekday / Saturday / Sunday** routine editor with reordering and reset-to-defaults, plus JSON backup export/import.
-- **Offline-first**: Network-first service worker (`mba-prep-v10`) for app shell updates with cached offline fallback.
+- **Offline-first**: Network-first service worker (`mba-prep-v11`) for app shell updates with cached offline fallback.
 
 ## Run locally
 `python3 -m http.server 8000`, then open `http://localhost:8000`.

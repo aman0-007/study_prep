@@ -272,6 +272,7 @@ function setDone(s, x, value) {
   if (!d.blocks) d.blocks = structuredClone(S.schedule[kind(s)]);
   d.done[x.id] = value;
   save();
+  if (navigator.vibrate) navigator.vibrate(12);
 }
 
 function getThemePref() {
@@ -1492,7 +1493,27 @@ function render() {
     btn.setAttribute('aria-current', active ? 'page' : 'false');
   });
   ({ today, week, plan, settings })[tab](v);
+  syncHistory();
 }
+
+// Android back button: return to Today first, then leave the app
+function syncHistory() {
+  const away = !!(history.state && history.state.away);
+  if (tab !== 'today' && !away) history.pushState({ away: true }, '');
+  else if (tab === 'today' && away) history.back();
+}
+window.addEventListener('popstate', () => {
+  if (tab === 'today') return;
+  tab = 'today';
+  render();
+  window.scrollTo(0, 0);
+});
+
+// No long-press menu or pinch gesture, except the menu in text fields (copy and paste)
+document.addEventListener('contextmenu', e => {
+  if (!e.target.closest('input, textarea')) e.preventDefault();
+});
+document.addEventListener('gesturestart', e => e.preventDefault());
 
 // Wire navigation & global controls
 hydrateStaticIcons();
