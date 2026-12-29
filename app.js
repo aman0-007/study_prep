@@ -18,9 +18,9 @@ const b = (from, to, type, text) => ({ from, to, type, text });
 
 const DEFAULTS = {
   weekday: [
-    b('06:30', '07:00', 'Personal', 'Wake up and freshen up'),
+    b('06:30', '07:00', 'Personal', 'Wake up, freshen up and bath'),
     b('07:00', '08:30', 'Morning task', 'Daily task'),
-    b('08:30', '09:15', 'Personal', 'Bath and breakfast'),
+    b('08:30', '09:15', 'Personal', 'Breakfast'),
     b('09:15', '10:45', 'Study', 'Quant 60 min + reading and vocabulary 30 min'),
     b('10:45', '11:00', 'Break', 'Walk'),
     b('11:00', '12:00', 'Study', '{reasoning} 45 min + news 15 min'),
@@ -113,6 +113,29 @@ const ICONS = {
 
 Object.keys(DEFAULTS).forEach(k => DEFAULTS[k].forEach((x, i) => { x.id = `${k}-${i}`; }));
 
+// Weekend wake-up and breakfast blocks carry their own ids so the older ids above stay the same
+const ROUTINE_REV = 2;
+for (const k of ['saturday', 'sunday']) {
+  DEFAULTS[k].splice(1, 0, { ...b('08:30', '09:15', 'Personal', 'Breakfast'), id: `${k}-breakfast` });
+  DEFAULTS[k].unshift({ ...b('06:30', '07:00', 'Personal', 'Wake up, freshen up and bath'), id: `${k}-wake` });
+}
+
+// Moves a saved routine to the new morning order, leaving blocks the user has edited alone
+function updateMorning(list, k) {
+  const is = (x, from, to, text) => x.from === from && x.to === to && x.text === text;
+  list.forEach(x => {
+    if (is(x, '06:30', '07:00', 'Wake up and freshen up')) x.text = 'Wake up, freshen up and bath';
+    if (is(x, '08:30', '09:15', 'Bath and breakfast')) x.text = 'Breakfast';
+  });
+  if (k === 'weekday') return;
+  const task = list.findIndex(x => is(x, '07:00', '08:30', 'Daily task'));
+  if (task !== 0) return;
+  for (const x of DEFAULTS[k].filter(d => d.id === `${k}-wake` || d.id === `${k}-breakfast`)) {
+    if (list.some(y => y.id === x.id || y.from === x.from)) continue;
+    list.splice(x.id.endsWith('wake') ? 0 : list.findIndex(y => y.from === '07:00') + 1, 0, structuredClone(x));
+  }
+}
+
 const DAY_STARTS_AT = 4; // a day runs 04:00 to 04:00, so late-night blocks stay on the right date
 const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -166,10 +189,17 @@ function migrate(raw) {
     }
     data.days[s] = d;
   }
+  if (raw.rev !== ROUTINE_REV) {
+    Object.keys(DEFAULTS).forEach(k => updateMorning(data.schedule[k], k));
+    for (const [s, d] of Object.entries(data.days)) {
+      if (s >= todayKey() && d.blocks) updateMorning(d.blocks, kind(s));
+    }
+  }
   return data;
 }
 
 const fresh = () => ({
+  rev: ROUTINE_REV,
   start: '2027-01-04',
   target: 18.5,
   schedule: structuredClone(DEFAULTS),
