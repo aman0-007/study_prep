@@ -136,6 +136,10 @@ function updateMorning(list, k) {
   }
 }
 
+// Only these count towards progress, so meals, breaks and sleep do not inflate it
+const TRACKED = ['Study', 'Coding', 'YouTube', 'Exercise'];
+const tracked = list => list.filter(x => TRACKED.includes(x.type));
+
 const DAY_STARTS_AT = 4; // a day runs 04:00 to 04:00, so late-night blocks stay on the right date
 const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -306,7 +310,7 @@ function updateThemeChrome() {
   const pref = getThemePref();
   document.querySelectorAll('meta[name="theme-color"]').forEach(m => {
     const metaDark = pref === 'system' ? (m.getAttribute('media') || '').includes('dark') : dark;
-    m.content = metaDark ? '#191919' : '#f7f7f5';
+    m.content = metaDark ? '#000000' : '#f2f2f7';
   });
 }
 
@@ -453,7 +457,7 @@ function updateSidebarStats() {
   const box = document.getElementById('sidebar-stats');
   if (!box) return;
   const todayIso = todayKey();
-  const list = blocksFor(todayIso);
+  const list = tracked(blocksFor(todayIso));
   const doneCount = list.filter(x => day(todayIso).done[x.id]).length;
   const w = weekNo(todayIso);
   const first = add(S.start, w * 7);
@@ -484,6 +488,50 @@ function weekSubtext(w) {
   return '17-week plan complete';
 }
 
+// Position of a time within a day that starts at DAY_STARTS_AT
+const dayOrder = m => (m - DAY_STARTS_AT * 60 + 1440) % 1440;
+
+function isLive(x, m) {
+  const a = mins(x.from);
+  const z = mins(x.to);
+  return a < z ? m >= a && m < z : a > z && (m >= a || m < z);
+}
+
+// Current block (or the next one) shown at the top of today
+function nowCard(s, list) {
+  const now = new Date();
+  const m = now.getHours() * 60 + now.getMinutes();
+  const wd = date(s).getDay();
+  const current = list.find(x => isLive(x, m));
+  const next = list
+    .filter(x => x !== current && dayOrder(mins(x.from)) > dayOrder(m))
+    .sort((p, q) => dayOrder(mins(p.from)) - dayOrder(mins(q.from)))[0];
+  const x = current || next;
+  if (!x) return null;
+  const done = !!day(s).done[x.id];
+  const left = current ? (mins(x.to) - m + 1440) % 1440 : 0;
+  const elapsed = current ? (m - mins(x.from) + 1440) % 1440 : 0;
+
+  return el('section', { className: `now-card ${catClass(x.type)}` },
+    el('div', { className: 'now-top' },
+      el('span', { className: 'now-label' }, current ? `Now · ${x.type}` : `Up next · ${x.type}`),
+      el('span', { className: 'now-left' }, current ? `${formatDur(left / 60)} left` : `at ${x.from}`)
+    ),
+    el('div', { className: 'now-title' }, resolveText(x, wd)),
+    el('div', { className: 'now-time' }, `${x.from} – ${x.to}`),
+    current ? progressBar(elapsed, elapsed + left) : null,
+    el('div', { className: 'now-actions' },
+      el('button', {
+        type: 'button',
+        className: 'now-btn' + (done ? ' is-done' : ''),
+        textContent: done ? '✓ Done · Undo' : 'Done',
+        onclick: () => { setDone(s, x, !done); render(); }
+      }),
+      current && next ? el('span', { className: 'now-next' }, `Next ${next.from} · ${next.type}`) : null
+    )
+  );
+}
+
 // TODAY VIEW
 function today(v) {
   const s = picked;
@@ -496,7 +544,9 @@ function today(v) {
   const scheduleKind = kind(s);
   const list = blocksFor(s);
   const doneCount = list.filter(x => d.done[x.id]).length;
-  const pct = list.length ? Math.round((doneCount / list.length) * 100) : 0;
+  const focus = tracked(list);
+  const focusDone = focus.filter(x => d.done[x.id]).length;
+  const pct = focus.length ? Math.round((focusDone / focus.length) * 100) : 0;
   const studyH = hours(s, 'Study');
   const codingH = hours(s, 'Coding');
   const ytH = hours(s, 'YouTube');
@@ -568,15 +618,18 @@ function today(v) {
     )
   );
 
+  const card = isToday ? nowCard(s, list) : null;
+  if (card) v.append(card);
+
   // Summary sheet
   v.append(
     el('section', { className: 'sheet summary-sheet' },
       el('div', { className: 'summary-top' },
-        el('span', { className: 'summary-headline' }, `${doneCount} of ${list.length} blocks complete`),
+        el('span', { className: 'summary-headline' }, `${focusDone} of ${focus.length} focus blocks done`),
         el('span', { className: 'summary-pct' }, `${pct}%`)
       ),
-      progressBar(doneCount, list.length || 1, list.length > 0 && doneCount === list.length),
-      el('div', { className: 'summary-metrics' },
+      progressBar(focusDone, focus.length || 1, focus.length > 0 && focusDone === focus.length),
+      el('div', { className: 'summary-metrics four' },
         el('div', { className: 'metric' },
           el('span', { className: 'metric-label' }, 'Study'),
           el('span', { className: 'metric-value' }, formatHrs(studyH))
@@ -591,7 +644,7 @@ function today(v) {
         ),
         el('div', { className: 'metric' },
           el('span', { className: 'metric-label' }, 'Remaining'),
-          el('span', { className: 'metric-value' }, `${list.length - doneCount}`)
+          el('span', { className: 'metric-value' }, `${focus.length - focusDone}`)
         )
       )
     )
@@ -928,7 +981,7 @@ function week(v) {
 
   const dayList = el('section', { className: 'sheet' },
     ...days.map(s => {
-      const list = blocksFor(s);
+      const list = tracked(blocksFor(s));
       const doneCount = list.filter(x => day(s).done[x.id]).length;
       const pctDay = list.length ? Math.round((doneCount / list.length) * 100) : 0;
       const dSleep = day(s).sleep;
@@ -1470,8 +1523,9 @@ document.querySelectorAll('[data-tab]').forEach(btn => {
       picked = todayKey();
     }
     tab = btn.dataset.tab;
-    render();
-    window.scrollTo({ top: 0, behavior: 'auto' });
+    const show = () => { render(); window.scrollTo({ top: 0, behavior: 'auto' }); };
+    if (document.startViewTransition) document.startViewTransition(show);
+    else show();
   });
 });
 
